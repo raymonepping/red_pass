@@ -2,7 +2,7 @@
 # Install the pinned collections into the ignored project cache.
 #
 # ansible-galaxy skips a requirement that any collection path already
-# satisfies — including the collections bundled with a Homebrew ansible — so
+# satisfies (including the collections bundled with a Homebrew ansible), so
 # a pinned collection could silently come from elsewhere (and be invisible to
 # ansible-lint's own environment). Force the install whenever a pinned
 # collection is not in the project cache at its pinned version.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# make up — the counterpart of `make down`: start the stopped red_pass VMs,
+# make up, the counterpart of `make down`: start the stopped red_pass VMs,
 # unseal the seal Vault (the cluster auto-unseals from it), then run the full,
 # idempotent `make lab`. `make lab` alone cannot do this: after a stop the seal
 # Vault comes back sealed and the converge phase waits on it.
