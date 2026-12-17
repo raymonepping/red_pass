@@ -10,5 +10,6 @@ url="${1:?usage: ui-signin-test.sh <console-url>}"
 for person in viewer barend raymon; do
   export "RED_PASS_PW_${person^^}=$("${SCRIPT_DIR}/identity-show-user.sh" "${person}")"
 done
+make -C "${ROOT_DIR}" --no-print-directory ux/node_modules
 cd "${ROOT_DIR}/ux"
 RED_PASS_UI_URL="${url}" npx playwright test "${@:2}"

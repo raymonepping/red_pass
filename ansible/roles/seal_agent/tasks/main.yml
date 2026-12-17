@@ -110,18 +110,22 @@
     mode: "0640"
   notify: Restart vault-agent
 
-- name: Install the agent and rotator units
+- name: Install the agent unit
   ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "/etc/systemd/system/{{ item.dest }}"
+    src: vault-agent.service.j2
+    dest: /etc/systemd/system/vault-agent.service
     mode: "0644"
-  loop:
-    - { src: vault-agent.service.j2, dest: vault-agent.service }
-    - { src: seal-rotator.service.j2, dest: seal-rotator.service }
-    - { src: seal-rotator.timer.j2, dest: seal-rotator.timer }
-  loop_control:
-    label: "{{ item.dest }}"
   notify: Restart vault-agent
+
+# A rotator unit change must not restart the agent: a restart drops its token,
+# and after a long stop its secret-id has expired (seen live: AppRole lockout).
+# "Start the agent and the rotation timer" below reloads systemd.
+- name: Install the rotator units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [seal-rotator.service, seal-rotator.timer]
 
 - name: Install the rotator
   ansible.builtin.template:

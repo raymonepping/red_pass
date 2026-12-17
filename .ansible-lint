@@ -1,0 +1,16 @@
+# red_pass predates ansible-lint on this Mac (installed the day after v1.0).
+# These style rules are reported on every run but do not block `make check`.
+# golden_ticket, its successor, is clean on the production profile.
+warn_list:
+  - var-naming[no-role-prefix] # 166 role variables without the role-name prefix
+  - yaml[line-length]
+  - name[template]
+  - run-once[task]
+  - no-handler
+  - jinja[spacing]
+# Roles include "{{ playbook_dir }}/tasks/firewall-port.yml" (works at runtime);
+# lint resolves it from the role and reports these non-existent paths.
+exclude_paths:
+  - ansible/roles/identity_stack/tasks/tasks/firewall-port.yml
+  - ansible/roles/seal_agent/tasks/tasks/firewall-port.yml
+  - ansible/roles/ux_app/tasks/tasks/firewall-port.yml

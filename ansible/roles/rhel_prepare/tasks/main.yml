@@ -14,74 +14,93 @@
     fail_msg: "{{ inventory_hostname }} must be RHEL 9 ARM64 with SELinux enforcing."
     quiet: true
 
+# Every converge, not only the first: a host-side DNS change (e.g. a DNS
+# security agent on the Mac) can break vmnet's resolver long after first boot.
+- name: Test Red Hat endpoint resolution
+  ansible.builtin.command:
+    argv: [getent, ahosts, subscription.rhsm.redhat.com]
+  register: rhel_rhsm_dns
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Repair a DNS-only Multipass failure through NetworkManager
+  when: rhel_rhsm_dns.rc != 0
+  block:
+    - name: Verify raw HTTPS connectivity before changing DNS
+      ansible.builtin.command:
+        argv: [curl, -kfsS, --connect-timeout, "5", --max-time, "10", -o, /dev/null, https://1.1.1.1/]
+      changed_when: false
+      check_mode: false
+
+    - name: Read the active NetworkManager connection
+      ansible.builtin.command:
+        argv: [nmcli, -g, GENERAL.CONNECTION, device, show, eth0]
+      register: rhel_nm_connection
+      changed_when: false
+      check_mode: false
+
+    - name: Configure the fallback resolvers
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - connection
+          - modify
+          - "{{ rhel_nm_connection.stdout }}"
+          - ipv4.ignore-auto-dns
+          - "yes"
+          - ipv4.dns
+          - "{{ lookup('env', 'RHEL_DNS_SERVERS') | default('1.1.1.1,1.0.0.1', true) }}"
+      changed_when: true
+
+    - name: Reapply the NetworkManager connection
+      ansible.builtin.command:
+        argv: [nmcli, device, reapply, eth0]
+      changed_when: true
+
+    - name: Require Red Hat endpoint resolution after repair
+      ansible.builtin.command:
+        argv: [getent, ahosts, subscription.rhsm.redhat.com]
+      register: rhel_rhsm_dns_repaired
+      changed_when: false
+      check_mode: false
+      retries: 10
+      delay: 1
+      until: rhel_rhsm_dns_repaired.rc == 0
+
 - name: Check whether firewalld is installed
   ansible.builtin.stat:
     path: /usr/bin/firewall-cmd
   register: rhel_firewall_cmd
 
-- name: Prepare RHEL package access when firewalld is absent
-  when: not rhel_firewall_cmd.stat.exists
+# Every converge: Red Hat deletes inactive systems server-side (HTTP 410) while
+# `subscription-manager identity` still reads the local certificate, so ask the
+# server too. refresh only renews content certificates (maintenance, no change).
+- name: Check the local Red Hat identity
+  ansible.builtin.command:
+    argv: [subscription-manager, identity]
+  register: rhel_rhsm_identity
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Check the registration with Red Hat's server
+  ansible.builtin.command:
+    argv: [subscription-manager, refresh]
+  register: rhel_rhsm_refresh
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: rhel_rhsm_identity.rc == 0
+
+# Only Red Hat's own answer re-registers ("not yet registered", "has been
+# deleted", HTTP 410): an unreachable API must never wipe a healthy registration.
+- name: Register a guest Red Hat does not know (new, or deleted server-side)
+  when: >-
+    (rhel_rhsm_identity.stdout ~ rhel_rhsm_identity.stderr ~
+     (rhel_rhsm_refresh.stdout | default('')) ~ (rhel_rhsm_refresh.stderr | default('')))
+    is search('not yet registered|has been deleted|HTTP error code 410')
   block:
-    - name: Test Red Hat endpoint resolution
-      ansible.builtin.command:
-        argv: [getent, ahosts, subscription.rhsm.redhat.com]
-      register: rhel_rhsm_dns
-      changed_when: false
-      check_mode: false
-      failed_when: false
-
-    - name: Repair a DNS-only Multipass failure through NetworkManager
-      when: rhel_rhsm_dns.rc != 0
-      block:
-        - name: Verify raw HTTPS connectivity before changing DNS
-          ansible.builtin.command:
-            argv: [curl, -kfsS, --connect-timeout, "5", --max-time, "10", -o, /dev/null, https://1.1.1.1/]
-          changed_when: false
-
-          check_mode: false
-        - name: Read the active NetworkManager connection
-          ansible.builtin.command:
-            argv: [nmcli, -g, GENERAL.CONNECTION, device, show, eth0]
-          register: rhel_nm_connection
-          changed_when: false
-
-          check_mode: false
-        - name: Configure the fallback resolvers
-          ansible.builtin.command:
-            argv:
-              - nmcli
-              - connection
-              - modify
-              - "{{ rhel_nm_connection.stdout }}"
-              - ipv4.ignore-auto-dns
-              - "yes"
-              - ipv4.dns
-              - "{{ lookup('env', 'RHEL_DNS_SERVERS') | default('1.1.1.1,1.0.0.1', true) }}"
-          changed_when: true
-
-        - name: Reapply the NetworkManager connection
-          ansible.builtin.command:
-            argv: [nmcli, device, reapply, eth0]
-          changed_when: true
-
-        - name: Require Red Hat endpoint resolution after repair
-          ansible.builtin.command:
-            argv: [getent, ahosts, subscription.rhsm.redhat.com]
-          register: rhel_rhsm_dns_repaired
-          changed_when: false
-          check_mode: false
-          retries: 10
-          delay: 1
-          until: rhel_rhsm_dns_repaired.rc == 0
-
-    - name: Check Red Hat registration
-      ansible.builtin.command:
-        argv: [subscription-manager, identity]
-      register: rhel_rhsm_identity
-      changed_when: false
-      check_mode: false
-      failed_when: false
-
     - name: Require activation-key inputs for an unregistered guest
       ansible.builtin.assert:
         that:
@@ -90,7 +109,11 @@
         fail_msg: RHEL registration is required; set RHSM_ORG and RHSM_ACTIVATION_KEY in .env.
         quiet: true
       no_log: true
-      when: rhel_rhsm_identity.rc != 0
+
+    - name: Drop any local identity (a deleted system still has one)
+      ansible.builtin.command:
+        argv: [subscription-manager, clean]
+      changed_when: true
 
     - name: Register with Red Hat using the activation key
       ansible.builtin.command:
@@ -103,8 +126,10 @@
       register: rhel_rhsm_register
       changed_when: true
       no_log: true
-      when: rhel_rhsm_identity.rc != 0
 
+- name: Prepare RHEL package access when firewalld is absent
+  when: not rhel_firewall_cmd.stat.exists
+  block:
     - name: Require an enabled RHEL repository
       ansible.builtin.command:
         argv: [dnf, -q, repolist, --enabled]

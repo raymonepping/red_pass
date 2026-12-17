@@ -16,6 +16,10 @@ the automation. Most are not specific to this lab.
   Multipass vendor-data). Manage `/etc/cloud/templates/hosts.redhat.tmpl` too.
 - **`multipass restart` can exit non-zero after the guest has rebooted.** Report
   command result and readiness separately.
+- **vmnet's DNS forwarder (`192.168.252.1`) can die while NAT still works**,
+  e.g. once Cisco Umbrella takes over DNS on the Mac. The first symptom is
+  `chronyc waitsync` with no sources. Fix: the DNS check in `rhel_prepare`
+  runs on every converge and falls back to `RHEL_DNS_SERVERS`.
 - **Disk size is the EFI partition** for these RHEL images; read `df /` in the guest.
 - **Clocks drift minutes behind after the Mac sleeps.** Tokens look expired,
   fresh certificates look "not yet valid". Fix: chrony `makestep 1.0 -1`,
@@ -28,6 +32,16 @@ the automation. Most are not specific to this lab.
 
 ## RHEL and containers
 
+- **A lapsed Red Hat subscription leaves a registered guest with no
+  repositories** (the content-access certificate lists no content; `dnf`
+  reports "No repositories available" and still exits 0). Installed packages
+  keep working; module installs fail with "Fail-Safe repository".
+
+- **Red Hat deletes systems that stay offline for weeks** (`refresh` answers
+  HTTP 410) while `subscription-manager status`/`identity` still say
+  "Registered" from local files; `dnf` then gets 403. Ask the server
+  (`refresh`) and re-register only on 410, never on a network error.
+
 - **Podman's published ports bypass firewalld** (netavark DNAT). A
   "proxy-only" rich rule did nothing for Keycloak until the containers moved
   to host networking.
@@ -35,6 +49,12 @@ the automation. Most are not specific to this lab.
   base. Probe the root DSE (`namingContexts`) for readiness.
 
 ## Vault Enterprise
+
+- **Restarting the seal agent after a long stop locks it out.** Its secret-id
+  (24 h) has expired, five failed logins trigger AppRole's default user
+  lockout (15 min), and the fresh secret-id from the rotator is refused until
+  the lockout ends. Recovery is automatic; never restart the agent for a
+  rotator change.
 
 - `sys/init` over HTTP returns `keys_base64` / `recovery_keys_base64` (the CLI
   prints `unseal_keys_b64`).

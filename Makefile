@@ -29,7 +29,7 @@ bootstrap: ## Seal Vault, cluster init (recovery keys), auto-unseal, platform to
 unseal: ## Unseal red-vault-s (one key); the cluster auto-unseals
 	$(RUN) unseal
 
-.PHONY: platform platform-check validate lab check-mode status digest destroy rhel-unregister multi-pass-start down
+.PHONY: platform platform-check validate lab check-mode status digest destroy rhel-unregister multi-pass-start up down
 platform: ## Create missing namespaces/mounts through the Vault API
 	$(RUN) platform
 
@@ -65,6 +65,9 @@ destroy: ## Delete + purge ONLY the red_pass VMs (confirmation required)
 rhel-unregister: ## Unregister guests from RHSM (CONFIRM_RHSM_UNREGISTER=yes)
 	$(RUN) rhel-unregister
 
+up: deps ## Start the stopped lab: VMs → unseal → make lab (counterpart of down)
+	./scripts/up.sh
+
 down: ## Stop (never delete) the red_pass VMs, seal Vault last
 	./scripts/down.sh
 
@@ -74,22 +77,25 @@ multi-pass-start: ## Start multi_pass's vault-1..3 again (start only)
 .PHONY: ui-install ui ui-build ui-start ui-check ui-a11y
 UI_PORT ?= 3310
 
-ui-install: ## Install the control-plane UI dependencies
-	cd ux && npm ci
+ui-install: ux/node_modules ## Install the control-plane UI dependencies (and Playwright's Chromium)
 
-ui: ## Run the control-plane UI in dev mode on 127.0.0.1:$(UI_PORT)
+# Again only when the lockfile changes. The VM bundle (ux-build) installs separately.
+ux/node_modules: ux/package-lock.json
+	cd ux && npm ci --no-audit --no-fund && npx playwright install chromium && touch node_modules
+
+ui: ux/node_modules ## Run the control-plane UI in dev mode on 127.0.0.1:$(UI_PORT)
 	cd ux && PORT=$(UI_PORT) npm run dev
 
-ui-build: ## Production build of the UI
+ui-build: ux/node_modules ## Production build of the UI
 	cd ux && npm run build
 
 ui-start: ui-build ## Serve the built UI on 127.0.0.1:$(UI_PORT)
 	cd ux && PORT=$(UI_PORT) npm start
 
-ui-check: ## UI typecheck, lint, unit tests and build
+ui-check: ux/node_modules ## UI typecheck, lint, unit tests and build
 	cd ux && npm run typecheck && npm run lint && npm test && npm run build
 
-ui-a11y: ## axe WCAG 2.1 AA scan of every screen (UI must be running)
+ui-a11y: ux/node_modules ## axe WCAG 2.1 AA scan of every screen (UI must be running)
 	cd ux && RED_PASS_UI_URL=http://127.0.0.1:$(UI_PORT) npm run test:a11y
 
 .PHONY: ux-build ux-deploy ux-sync

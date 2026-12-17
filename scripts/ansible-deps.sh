@@ -1,11 +1,27 @@
 #!/usr/bin/env bash
 # Install the pinned collections into the ignored project cache.
+#
+# ansible-galaxy skips a requirement that any collection path already
+# satisfies — including the collections bundled with a Homebrew ansible — so
+# a pinned collection could silently come from elsewhere (and be invisible to
+# ansible-lint's own environment). Force the install whenever a pinned
+# collection is not in the project cache at its pinned version.
 set -euo pipefail
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=ansible-env.sh
 source "${SCRIPT_DIR}/ansible-env.sh"
 
 require_cmd ansible-galaxy
-ansible-galaxy collection install \
-  --requirements-file "${ROOT_DIR}/ansible/requirements.yml" \
-  --collections-path "${CACHE_DIR}/ansible/collections" </dev/null | grep -v 'Nothing to do' || true
+req="${ROOT_DIR}/ansible/requirements.yml"
+dest="${CACHE_DIR}/ansible/collections"
+force=()
+while read -r name version; do
+  ns="${name%%.*}"
+  coll="${name#*.}"
+  [[ -d "${dest}/ansible_collections/${ns}/${coll}" && -d "${dest}/ansible_collections/${name}-${version}.info" ]] ||
+    force=(--force)
+done < <(awk '/- name:/{n=$3} /version:/{print n, $2}' "${req}")
+
+ansible-galaxy collection install ${force[@]+"${force[@]}"} \
+  --requirements-file "${req}" --collections-path "${dest}" </dev/null |
+  grep -v -E 'Nothing to do|already installed' || true

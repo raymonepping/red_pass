@@ -10,7 +10,8 @@ rerun that phase (`make <phase>`), then `make lab`. A converged lab reports
 | --- | --- |
 | `provision` fails launching | Check `multipass list`; a `Deleted`/`Unknown` red-vault VM is refused — `multipass recover <name>` or purge it yourself. Automation never deletes. |
 | Host key changed | Only after an intentional rebuild: `./scripts/ansible-run.sh provision -e confirm_host_key_change=true`. |
-| RHSM registration fails | Check `RHSM_ORG` / `RHSM_ACTIVATION_KEY` in `.env`. If `subscription.rhsm.redhat.com` does not resolve but HTTPS works, `rhel_prepare` sets `RHEL_DNS_SERVERS` (default `1.1.1.1,1.0.0.1`) through NetworkManager. |
+| RHSM registration fails | Check `RHSM_ORG` / `RHSM_ACTIVATION_KEY` in `.env`. |
+| Guest DNS fails (chrony `waitsync`, `dnf`, downloads) | Every converge: if `subscription.rhsm.redhat.com` does not resolve but HTTPS works, `rhel_prepare` sets `RHEL_DNS_SERVERS` (default `1.1.1.1,1.0.0.1`) through NetworkManager. |
 | Licence missing | `VAULT_LICENSE` in `.env`; `make converge TAGS=license`. |
 | Node IP changed | `make lab` reissues only the certificates whose IP SAN is missing, updates the hosts block, and restarts nodes one at a time. |
 | Lost `.secrets/*-init.json` | Do **not** reinitialise. Restore from backup. Bootstrap refuses to run when Vault is initialised but the file is missing (and vice versa). |
@@ -67,8 +68,10 @@ expiry error: `make converge TAGS=rhel`.
   again with its current secret-id. Nodes restarting meanwhile wait.
 - **`red-vault-s` restarted** — the cluster keeps serving. Run `make unseal`;
   the agent re-authenticates by itself.
-- **Cold start** (everything stopped): start `red-vault-s` → `make unseal` →
-  `red-agent-1` → the cluster nodes (any order; they wait for the agent).
+- **Cold start** (everything stopped): `make up` starts all eight VMs, runs
+  `make unseal` (it requires every lab VM running), then `make lab`. The
+  cluster nodes wait for the seal agent; the rotator retries every 5 min until
+  the seal Vault answers.
 
 Manual unseal of the seal Vault, if Ansible is unavailable:
 

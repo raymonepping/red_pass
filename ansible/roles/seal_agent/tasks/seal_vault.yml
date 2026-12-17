@@ -93,7 +93,7 @@
       ansible.builtin.uri:
         url: "{{ sa_seal }}/v1/auth/approle/role/{{ item }}/role-id"
       check_mode: false
-      loop: [ "{{ seal_approle }}", "{{ seal_rotator_approle }}" ]
+      loop: ["{{ seal_approle }}", "{{ seal_rotator_approle }}"]
       register: sa_role_ids
 
     - name: Expose the role-ids

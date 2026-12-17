@@ -129,6 +129,7 @@ key. See [ux/README.md](ux/README.md) and [DESIGN.md](DESIGN.md).
 | Target | Purpose |
 | --- | --- |
 | `make lab` | Whole phased workflow; stops at the first failed phase and prints the resume command |
+| `make up` · `make down` | Start a stopped lab (VMs → unseal → `make lab`) · stop the VMs, nothing deleted |
 | `make provision` · `converge` · `bootstrap` · `platform` · `agent` · `proxy` · `identity` · `ux-deploy` · `validate` | One phase (`TAGS=tls make converge` for one role) |
 | `make check` | Tools, ShellCheck, playbook syntax, no secret paths tracked |
 | `make check-mode` | `--check --diff` over provision → platform; `changed=0` on a converged lab |

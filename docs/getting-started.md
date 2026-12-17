@@ -103,7 +103,7 @@ vault write -namespace=engineering transit/encrypt/red-pass-demo plaintext=$(ech
 | Mac slept, something looks off | `make lab` (re-syncs clocks, converges, validates) |
 | `red-vault-s` restarted | `make unseal` |
 | Changed automation | `make lab` — the console marks VMs *Outdated* until you do |
-| Done for now | `multipass stop --all` · later: start, `make unseal` |
+| Done for now | `make down` · later: `make up` |
 | Tear down | `make destroy` (only the eight red_pass VMs) |
 
 More in [operations.md](operations.md).

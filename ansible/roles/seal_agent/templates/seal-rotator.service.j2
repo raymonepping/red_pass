@@ -2,12 +2,17 @@
 [Unit]
 Description=red_pass seal-agent secret-id rotation
 After=network-online.target vault-agent.service
+# Retry forever: after a cold start the timer's catch-up run meets a sealed
+# red-vault-s (503) and would otherwise wait for the next 6-hour slot.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
 User={{ agent_user }}
 Group={{ agent_user }}
 ExecStart=/usr/local/libexec/red-pass-seal-rotate
+Restart=on-failure
+RestartSec=5min
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

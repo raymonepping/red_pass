@@ -17,9 +17,25 @@
     ux_bundle_sha: "{{ lookup('file', (ux_bundles.files | sort(attribute='mtime') | last).path ~ '.sha256') }}"
   run_once: true
 
-- name: Install Node.js 22 from the RHEL AppStream and the SSH client
+# An installed Node.js 22 must not need the repositories: module installs
+# require AppStream metadata, which a lapsed Red Hat subscription withholds.
+- name: Check for an installed Node.js 22
+  ansible.builtin.command:
+    argv: [rpm, -q, --queryformat, "%{VERSION}", nodejs]
+  register: ux_nodejs_rpm
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Install Node.js 22 from the RHEL AppStream
   ansible.builtin.dnf:
-    name: ["@nodejs:22/common", openssh-clients]
+    name: "@nodejs:22/common"
+    state: present
+  when: not ux_nodejs_rpm.stdout.startswith('22.')
+
+- name: Install the SSH client
+  ansible.builtin.dnf:
+    name: openssh-clients
     state: present
 
 - name: Create the service account
